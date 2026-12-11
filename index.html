@@ -798,6 +798,37 @@ restoreRAExcel=async function(){
 };
 
 async function bootOnline(){renderAll();if(!cloudConfigured()){document.getElementById('cloudLogin').classList.remove('hidden');loginMsg('Configurazione cloud mancante.',true);return}cloudSession=loadSession();if(!cloudSession){document.getElementById('cloudLogin').classList.remove('hidden');setChip('ACCESSO RICHIESTO','err');return}try{await ensureSession();document.getElementById('cloudLogin').classList.add('hidden');await loadProfile();await loadCloudODL();await loadCloudRA(true)}catch(e){saveSession(null);document.getElementById('cloudLogin').classList.remove('hidden');setChip('ACCESSO RICHIESTO','err')}}
+
+const RA_CENSUS_KEYS=['Km. Inizio','Palo inizio regolazione','Km. Fine','Palo fine regolazione','Tipo punto fisso','Km. punto fisso','Palo punto fisso'];
+const RA_PF_TYPES=['Su sostegni con stralli ed elementi elastici','Ormeggio al pilone del portale','Ormeggio alla trave del portale','Fune fissa 220 mm² - collegamento filo-fune','In galleria - tipo da specificare','Assente - semi-regolazione','Altro / da identificare'];
+RA_STATIC_KEYS_V8.push(...RA_CENSUS_KEYS.filter(k=>!RA_STATIC_SET_V8.has(k)),'Censimento aggiornato il','Censimento aggiornato da');
+RA_STATIC_KEYS_V8.forEach(k=>RA_STATIC_SET_V8.add(k));
+RA_STATIC_KEYS_V8.forEach(k=>{if(!RA_DATA.headers.includes(k))RA_DATA.headers.push(k)});
+const raOpenCensusBase=openSheet;
+openSheet=function(id){
+ raOpenCensusBase(id);
+ if(!current||String(current._row)!==String(id))return;
+ const host=document.getElementById('anag');if(!host)return;
+ const box=document.createElement('div');box.className='full';box.style.gridColumn='1 / -1';
+ const fields=RA_CENSUS_KEYS.map((k,i)=>{const v=String(current[k]??'');return '<div class="field"><label>'+esc(k)+'</label>'+(i===4?'<select data-census="'+i+'"><option></option>'+[...new Set([...RA_PF_TYPES,...(v?[v]:[])])].map(t=>'<option '+(t===v?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select>':'<input data-census="'+i+'" value="'+esc(v)+'">')+'</div>'}).join('');
+ box.innerHTML='<h3>Dati anagrafici per SAP</h3><div class="fields">'+fields+'</div><p class="muted">Salvataggio separato dalla verifica manutentiva. Tipologie di censimento: capitolato TE, E56000/2s, E73201, E65035–E65038.</p><button class="btn" type="button" id="saveRACensus">SALVA DATI ANAGRAFICI</button>';
+ host.appendChild(box);
+ const btn=box.querySelector('button');
+ btn.onclick=async()=>{
+  const r=current,id=String(r['Sede tecnica']);const values={};box.querySelectorAll('[data-census]').forEach(e=>values[RA_CENSUS_KEYS[Number(e.dataset.census)]]=e.value.trim());
+  btn.disabled=true;
+  try{
+   const fresh=await cloudREST('/rest/v1/umte_ra_assets?select=payload&plant_id=eq.'+encodeURIComponent(id));
+   if(!fresh?.[0])throw new Error('Anagrafica non trovata');
+   values['Censimento aggiornato il']=new Date().toISOString();
+   values['Censimento aggiornato da']=document.getElementById('cloudUserEmail')?.textContent||'';
+   const out=await cloudREST('/rest/v1/umte_ra_assets?plant_id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({payload:{...fresh[0].payload,...values},updated_at:new Date().toISOString()})});
+   if(!out?.length)throw new Error('Aggiornamento non autorizzato o non registrato');
+   Object.assign(r,values);renderAll();appToast('Dati anagrafici salvati.','ok');
+  }catch(e){appToast('Salvataggio anagrafica non riuscito: '+e.message,'err',7000)}finally{btn.disabled=false}
+ };
+};
+
 bootOnline();
 if('serviceWorker' in navigator && location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
