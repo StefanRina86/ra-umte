@@ -843,6 +843,7 @@ function raCensusDistances(a,b,p,type){
  if(x===null||y===null||x===y)return null;
  const length=Math.abs(y-x);
  if(type==='Assente - semi-regolazione')return {length,semi:true};
+ if(z===null&&!String(p??'').trim())return {length,start:length/2,end:length/2,estimated:true};
  if(z===null||z<Math.min(x,y)||z>Math.max(x,y))return {length};
  return {length,start:Math.abs(z-x),end:Math.abs(y-z)};
 }
@@ -858,9 +859,9 @@ openSheet=function(id){
  function refresh(){
   const v=i=>box.querySelector('[data-census="'+i+'"]')?.value;
   const d=raCensusDistances(v(0),v(2),v(5),v(4));controls.replaceChildren();
-  output.textContent=!d?'Inserire chilometriche nel formato km+metri (es. 36+477).': 'Lunghezza da progressive: '+d.length.toFixed(1)+' m'+(d.semi?' · Semi-regolazione: verificare distanza fino all’ormeggio fisso.':d.start===undefined?' · Punto fisso mancante o esterno alla regolazione.':' · C iniziale: '+d.start.toFixed(1)+' m · C finale: '+d.end.toFixed(1)+' m')+'. Valori indicativi da verificare sul posto.';
+  output.textContent=!d?'Inserire chilometriche nel formato km+metri (es. 36+477).': 'Lunghezza da progressive: '+d.length.toFixed(1)+' m'+(d.semi?' · Semi-regolazione: verificare distanza fino all’ormeggio fisso.':d.start===undefined?' · Chilometrica punto fisso non valida o esterna alla regolazione.':d.estimated?' · C stimata (punto fisso centrale): '+d.start.toFixed(1)+' m':' · C iniziale: '+d.start.toFixed(1)+' m · C finale: '+d.end.toFixed(1)+' m')+'. Valori indicativi da verificare sul posto.';
   const add=(label,n)=>{const b=document.createElement('button');b.type='button';b.className='btn secondary';b.textContent=label;b.onclick=()=>{const field=document.querySelector('#sheet [data-k="Distanza palo RA - Punto fisso C (m)"]');if(!field)return;field.value=String(Math.round(n*10)/10);syncCurrent();calc(current);renderResults();appToast('Distanza C riportata nella verifica: controllare e salvare.','ok');};controls.appendChild(b)};
-  if(d?.start!==undefined){add('Usa C iniziale',d.start);add('Usa C finale',d.end)}
+  if(d?.estimated){add('Usa C stimata (metà regolazione)',d.start)}else if(d?.start!==undefined){add('Usa C iniziale',d.start);add('Usa C finale',d.end)}
   if(d?.semi)add('Usa distanza fino all’ormeggio fisso',d.length);
  }
  box.querySelectorAll('[data-census]').forEach(e=>e.addEventListener('input',refresh));refresh();
